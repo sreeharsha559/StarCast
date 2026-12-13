@@ -221,13 +221,13 @@ const styles = StyleSheet.create({
     padding: Spacing.xxl,
   },
   title: {
-    fontSize: Typography.xxxl,
-    fontWeight: Typography.bold,
+    fontSize: Typography.xxl,
+    fontWeight: Typography.semibold,
     color: Colors.text,
     marginBottom: Spacing.sm,
   },
   subtitle: {
-    fontSize: Typography.md,
+    fontSize: Typography.sm,
     color: Colors.textMuted,
     marginBottom: Spacing.xxl,
   },

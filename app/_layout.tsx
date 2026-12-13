@@ -1,11 +1,17 @@
 import { Stack } from 'expo-router';
+import { View, useWindowDimensions } from 'react-native';
 import { AuthProvider, AppProvider } from '../context';
 import { Colors } from '../constants';
 
 export default function RootLayout() {
+  const { width } = useWindowDimensions();
+  const contentMaxWidth = width > 768 ? 720 : '100%';
+
   return (
     <AuthProvider>
       <AppProvider>
+        <View style={{ flex: 1, backgroundColor: Colors.background, alignItems: 'center' }}>
+        <View style={{ flex: 1, width: '100%', maxWidth: contentMaxWidth, backgroundColor: Colors.background }}>
         <Stack
           screenOptions={{
             headerStyle: {
@@ -140,6 +146,8 @@ export default function RootLayout() {
             options={{ title: 'Content Moderation' }} 
           />
         </Stack>
+        </View>
+        </View>
       </AppProvider>
     </AuthProvider>
   );

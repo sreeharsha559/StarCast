@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
   headerTitle: {
-    fontSize: Typography.lg,
+    fontSize: Typography.xl,
     fontWeight: Typography.semibold,
     color: Colors.text,
   },

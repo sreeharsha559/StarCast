@@ -1,16 +1,16 @@
 export const Colors = {
   // Background colors
   background: '#0B0B0F',
-  surface: '#17171D',
-  elevated: '#22222B',
+  surface: '#141414',
+  elevated: '#191919',
   
   // Accent colors
   primary: '#D6AD60',
   primaryDark: '#B8954E',
-  primaryLight: '#E8C987',
+  primaryLight: '#F5C96A',
   
   // Text colors
-  text: '#F5F2EB',
+  text: '#FFFFFF',
   textMuted: '#A1A1AA',
   textDark: '#6B6B72',
   
@@ -21,8 +21,8 @@ export const Colors = {
   info: '#3B82F6',
   
   // Border colors
-  border: '#2A2A33',
-  borderLight: '#3A3A45',
+  border: '#393027',
+  borderLight: '#4A3E2E',
   
   // Overlay
   overlay: 'rgba(0, 0, 0, 0.7)',

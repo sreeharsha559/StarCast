@@ -255,8 +255,8 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
   },
   title: {
-    fontSize: Typography.xxxl,
-    fontWeight: Typography.bold,
+    fontSize: Typography.xxl,
+    fontWeight: Typography.semibold,
     color: Colors.text,
     marginBottom: Spacing.sm,
   },

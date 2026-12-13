@@ -21,6 +21,21 @@ import {
   mockNotifications,
   mockVideos,
 } from '../data/mockData';
+import {
+  upsertCastingCall as saveCastingCallToDb,
+  deleteCastingCall as deleteCastingCallFromDb,
+  listCastingCalls as loadCastingCallsFromDb,
+} from '../services/castingService';
+import {
+  insertApplication as saveApplicationToDb,
+  updateApplicationStatus as updateApplicationStatusInDb,
+  listApplications as loadApplicationsFromDb,
+} from '../services/applicationService';
+import {
+  addToShortlist as addShortlistToDb,
+  removeFromShortlist as removeShortlistFromDb,
+  listShortlists as loadShortlistsFromDb,
+} from '../services/shortlistService';
 
 interface AppContextType extends AppState {
   addVideo: (video: Video) => Promise<void>;
@@ -44,16 +59,63 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const APP_STORAGE_KEY = '@starcast_app_data';
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [appState, setAppState] = useState<AppState>({
-    talents: mockTalents,
-    recruiters: mockRecruiters,
-    castingCalls: mockCastingCalls,
-    applications: mockApplications,
-    messages: mockMessages,
-    conversations: mockConversations,
-    notifications: mockNotifications,
+const defaultAppState: AppState = {
+  talents: mockTalents,
+  recruiters: mockRecruiters,
+  castingCalls: mockCastingCalls,
+  applications: mockApplications,
+  messages: mockMessages,
+  conversations: mockConversations,
+  notifications: mockNotifications,
+};
+
+async function syncWithDatabase(state: AppState): Promise<AppState> {
+  const [castingCalls, applications, shortlists] = await Promise.all([
+    loadCastingCallsFromDb(),
+    loadApplicationsFromDb(),
+    loadShortlistsFromDb(),
+  ]);
+  if (castingCalls.length === 0 && applications.length === 0 && shortlists.length === 0) {
+    return state;
+  }
+
+  const sqliteCastingIds = new Set(castingCalls.map(c => c.id));
+  const extraCastingCalls = state.castingCalls.filter(c => !sqliteCastingIds.has(c.id));
+  for (const casting of extraCastingCalls) {
+    void saveCastingCallToDb(casting);
+  }
+
+  const sqliteApplicationIds = new Set(applications.map(a => a.id));
+  const extraApplications = state.applications.filter(a => !sqliteApplicationIds.has(a.id));
+  for (const application of extraApplications) {
+    void saveApplicationToDb(application);
+  }
+
+  const shortlistByRecruiter = new Map<string, Set<string>>();
+  for (const row of shortlists) {
+    const ids = shortlistByRecruiter.get(row.recruiter_id) ?? new Set<string>();
+    ids.add(row.talent_id);
+    shortlistByRecruiter.set(row.recruiter_id, ids);
+  }
+  const recruiters = state.recruiters.map(recruiter => {
+    const ids = shortlistByRecruiter.get(recruiter.id);
+    if (!ids || ids.size === 0) return recruiter;
+    const merged = Array.from(new Set([...recruiter.shortlist, ...ids]));
+    return merged.length === recruiter.shortlist.length
+      ? recruiter
+      : { ...recruiter, shortlist: merged };
   });
+
+  return {
+    ...state,
+    castingCalls: [...castingCalls, ...extraCastingCalls],
+    applications: [...applications, ...extraApplications],
+    recruiters,
+  };
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [appState, setAppState] = useState<AppState>(defaultAppState);
 
   useEffect(() => {
     loadAppState();
@@ -61,11 +123,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loadAppState = async () => {
     try {
+      let state: AppState = defaultAppState;
       const storedData = await AsyncStorage.getItem(APP_STORAGE_KEY);
       if (storedData) {
-        const parsed = JSON.parse(storedData);
-        setAppState(parsed);
+        state = { ...defaultAppState, ...JSON.parse(storedData) };
       }
+      setAppState(await syncWithDatabase(state));
     } catch (error) {
       console.error('Error loading app state:', error);
     }
@@ -121,6 +184,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setAppState(newState);
     await saveAppState(newState);
+    void saveCastingCallToDb(castingCall);
   };
 
   const updateCastingCall = async (id: string, updates: Partial<CastingCall>) => {
@@ -140,6 +204,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setAppState(newState);
     await saveAppState(newState);
+    const updated = newCastingCalls.find(c => c.id === id);
+    if (updated) void saveCastingCallToDb(updated);
   };
 
   const deleteCastingCall = async (id: string) => {
@@ -155,9 +221,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setAppState(newState);
     await saveAppState(newState);
+    void deleteCastingCallFromDb(id);
   };
 
   const addApplication = async (application: Application) => {
+    const alreadyApplied = appState.applications.some(
+      a =>
+        a.castingCallId === application.castingCallId &&
+        a.talentId === application.talentId
+    );
+    if (alreadyApplied) return;
+
     const newTalents = appState.talents.map(talent => {
       if (talent.id === application.talentId) {
         return {
@@ -181,6 +255,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setAppState(newState);
     await saveAppState(newState);
+    void saveApplicationToDb(application);
   };
 
   const updateApplication = async (id: string, status: Application['status']) => {
@@ -200,6 +275,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setAppState(newState);
     await saveAppState(newState);
+    void updateApplicationStatusInDb(id, status);
   };
 
   const addMessage = async (message: Message) => {
@@ -271,6 +347,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const newState = { ...appState, recruiters: newRecruiters };
     setAppState(newState);
     await saveAppState(newState);
+
+    const updatedRecruiter = newRecruiters.find(r => r.id === recruiterId);
+    const previousRecruiter = appState.recruiters.find(r => r.id === recruiterId);
+    if (updatedRecruiter && previousRecruiter) {
+      const added = updatedRecruiter.shortlist.filter(
+        id => !previousRecruiter.shortlist.includes(id)
+      );
+      const removed = previousRecruiter.shortlist.filter(
+        id => !updatedRecruiter.shortlist.includes(id)
+      );
+      for (const talentId of added) void addShortlistToDb(recruiterId, talentId);
+      for (const talentId of removed) void removeShortlistFromDb(recruiterId, talentId);
+    }
   };
 
   const toggleSavedCasting = async (talentId: string, castingCallId: string) => {

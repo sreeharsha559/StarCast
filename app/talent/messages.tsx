@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: Typography.xl,
-    fontWeight: Typography.bold,
+    fontWeight: Typography.semibold,
     color: Colors.text,
   },
   emptyState: {
