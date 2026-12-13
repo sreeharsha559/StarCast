@@ -6,7 +6,8 @@ export const SCHEMA_STATEMENTS = [
     role TEXT NOT NULL CHECK(role IN ('TALENT', 'RECRUITER')),
     location TEXT,
     bio TEXT,
-    skills TEXT
+    skills TEXT,
+    payload TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS casting_calls (
     id TEXT PRIMARY KEY,

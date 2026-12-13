@@ -5,7 +5,7 @@ import { User, AuthState, UserRole } from '../data';
 interface AuthContextType extends AuthState {
   login: (user: User) => Promise<void>;
   logout: () => Promise<void>;
-  register: (userData: Partial<User> & { password: string }) => Promise<void>;
+  register: (userData: Partial<User> & { password: string }) => Promise<User>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const register = async (userData: Partial<User> & { password: string }) => {
+  const register = async (userData: Partial<User> & { password: string }): Promise<User> => {
     try {
       const newUser: User = {
         id: `user_${Date.now()}`,
@@ -90,8 +90,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         location: userData.location || '',
         createdAt: new Date().toISOString(),
       };
-      
+
       await login(newUser);
+      return newUser;
     } catch (error) {
       console.error('Error registering user:', error);
       throw error;

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from '../context';
+import { useAuth, useApp } from '../context';
 import { mockTalents, mockRecruiters } from '../data';
 import { Colors, Typography, Spacing, BorderRadius } from '../constants';
 
@@ -11,6 +11,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
+  const { talents, recruiters } = useApp();
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -45,6 +46,18 @@ export default function LoginScreen() {
         const recruiter = mockRecruiters.find(r => r.email === email);
         if (recruiter && password === 'demo123') {
           user = recruiter;
+        }
+
+        // Check registered users (persisted via SQLite/context)
+        if (!user) {
+          const appTalent = talents.find(t => t.email === email);
+          if (appTalent && password === 'demo123') {
+            user = appTalent;
+          }
+          const appRecruiter = recruiters.find(r => r.email === email);
+          if (appRecruiter && password === 'demo123') {
+            user = appRecruiter;
+          }
         }
       }
 

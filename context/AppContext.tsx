@@ -36,6 +36,10 @@ import {
   removeFromShortlist as removeShortlistFromDb,
   listShortlists as loadShortlistsFromDb,
 } from '../services/shortlistService';
+import {
+  upsertUser as saveUserToDb,
+  listUsers as loadUsersFromDb,
+} from '../services/userService';
 
 interface AppContextType extends AppState {
   addVideo: (video: Video) => Promise<void>;
@@ -53,6 +57,8 @@ interface AppContextType extends AppState {
   toggleShortlist: (recruiterId: string, talentId: string) => Promise<void>;
   toggleSavedCasting: (talentId: string, castingCallId: string) => Promise<void>;
   updateTalentProfile: (talentId: string, updates: Partial<Talent>) => Promise<void>;
+  addTalent: (talent: Talent) => Promise<void>;
+  addRecruiter: (recruiter: Recruiter) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -70,12 +76,18 @@ const defaultAppState: AppState = {
 };
 
 async function syncWithDatabase(state: AppState): Promise<AppState> {
-  const [castingCalls, applications, shortlists] = await Promise.all([
+  const [castingCalls, applications, shortlists, dbUsers] = await Promise.all([
     loadCastingCallsFromDb(),
     loadApplicationsFromDb(),
     loadShortlistsFromDb(),
+    loadUsersFromDb(),
   ]);
-  if (castingCalls.length === 0 && applications.length === 0 && shortlists.length === 0) {
+  if (
+    castingCalls.length === 0 &&
+    applications.length === 0 &&
+    shortlists.length === 0 &&
+    dbUsers.length === 0
+  ) {
     return state;
   }
 
@@ -91,13 +103,35 @@ async function syncWithDatabase(state: AppState): Promise<AppState> {
     void saveApplicationToDb(application);
   }
 
+  const payloadTalents: Talent[] = [];
+  const payloadRecruiters: Recruiter[] = [];
+  for (const row of dbUsers) {
+    if (!row.payload) continue;
+    try {
+      const profile = JSON.parse(row.payload);
+      if (row.role === 'TALENT') payloadTalents.push(profile as Talent);
+      else if (row.role === 'RECRUITER') payloadRecruiters.push(profile as Recruiter);
+    } catch {
+      // ignore malformed payloads
+    }
+  }
+
+  const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
+    const merged = new Map(existing.map(item => [item.id, item]));
+    for (const item of incoming) merged.set(item.id, item);
+    return Array.from(merged.values());
+  };
+
+  const talents = mergeById(state.talents, payloadTalents);
+  const recruitersWithPayloads = mergeById(state.recruiters, payloadRecruiters);
+
   const shortlistByRecruiter = new Map<string, Set<string>>();
   for (const row of shortlists) {
     const ids = shortlistByRecruiter.get(row.recruiter_id) ?? new Set<string>();
     ids.add(row.talent_id);
     shortlistByRecruiter.set(row.recruiter_id, ids);
   }
-  const recruiters = state.recruiters.map(recruiter => {
+  const recruiters = recruitersWithPayloads.map(recruiter => {
     const ids = shortlistByRecruiter.get(recruiter.id);
     if (!ids || ids.size === 0) return recruiter;
     const merged = Array.from(new Set([...recruiter.shortlist, ...ids]));
@@ -108,6 +142,7 @@ async function syncWithDatabase(state: AppState): Promise<AppState> {
 
   return {
     ...state,
+    talents,
     castingCalls: [...castingCalls, ...extraCastingCalls],
     applications: [...applications, ...extraApplications],
     recruiters,
@@ -387,6 +422,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const newState = { ...appState, talents: newTalents };
     setAppState(newState);
     await saveAppState(newState);
+    const updated = newTalents.find(talent => talent.id === talentId);
+    if (updated) void saveUserToDb(updated);
+  };
+
+  const addTalent = async (talent: Talent) => {
+    const exists = appState.talents.some(t => t.id === talent.id);
+    const newTalents = exists
+      ? appState.talents.map(t => (t.id === talent.id ? talent : t))
+      : [...appState.talents, talent];
+    const newState = { ...appState, talents: newTalents };
+    setAppState(newState);
+    await saveAppState(newState);
+    void saveUserToDb(talent);
+  };
+
+  const addRecruiter = async (recruiter: Recruiter) => {
+    const exists = appState.recruiters.some(r => r.id === recruiter.id);
+    const newRecruiters = exists
+      ? appState.recruiters.map(r => (r.id === recruiter.id ? recruiter : r))
+      : [...appState.recruiters, recruiter];
+    const newState = { ...appState, recruiters: newRecruiters };
+    setAppState(newState);
+    await saveAppState(newState);
+    void saveUserToDb(recruiter);
   };
 
   return (
@@ -408,6 +467,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleShortlist,
         toggleSavedCasting,
         updateTalentProfile,
+        addTalent,
+        addRecruiter,
       }}
     >
       {children}

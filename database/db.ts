@@ -12,6 +12,12 @@ export function getDb(): Promise<SQLite.SQLiteDatabase | null> {
         for (const statement of SCHEMA_STATEMENTS) {
           await db.execAsync(statement);
         }
+        const userColumns = await db.getAllAsync<{ name: string }>(
+          'PRAGMA table_info(users)'
+        );
+        if (!userColumns.some(column => column.name === 'payload')) {
+          await db.execAsync('ALTER TABLE users ADD COLUMN payload TEXT');
+        }
         await seedIfEmpty(db);
         return db;
       } catch (error) {

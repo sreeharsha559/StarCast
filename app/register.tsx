@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from '../context';
-import { UserRole, TalentCategory } from '../data';
+import { useAuth, useApp } from '../context';
+import { UserRole, TalentCategory, Talent, Recruiter } from '../data';
 import { Colors, Typography, Spacing, BorderRadius } from '../constants';
 
 export default function RegisterScreen() {
@@ -23,6 +23,7 @@ export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
 
   const { register } = useAuth();
+  const { addTalent, addRecruiter } = useApp();
 
   const handleRegister = async () => {
     if (!name || !email || !password || !location) {
@@ -56,13 +57,53 @@ export default function RegisterScreen() {
           userData.companyDescription = companyDescription;
         }
 
-        await register(userData);
+        const newUser = await register(userData);
         await AsyncStorage.setItem('userRole', role as string);
 
+        const avatar = `https://i.pravatar.cc/300?u=${newUser.id}`;
+
         if (isTalent) {
+          const talent: Talent = {
+            ...newUser,
+            role: 'talent',
+            avatar,
+            category: (category as TalentCategory) || 'actor',
+            bio: '',
+            skills: [],
+            languages: [],
+            experience: '',
+            followers: 0,
+            profileViews: 0,
+            achievements: [],
+            videos: [],
+            savedCastingCalls: [],
+            applications: [],
+            contactPreferences: {
+              showEmail: true,
+              showPhone: false,
+              allowMessages: true,
+            },
+          };
+          await addTalent(talent);
           router.push('/talent-onboarding');
-        } else {
+        } else if (isRecruiter) {
+          const recruiter: Recruiter = {
+            ...newUser,
+            role: 'recruiter',
+            avatar,
+            company: company || 'Independent',
+            professionalRole: professionalRole || 'Casting Professional',
+            phone: phone || undefined,
+            companyDescription: companyDescription || '',
+            verificationStatus: 'pending',
+            shortlist: [],
+            castingCalls: [],
+            messages: [],
+          };
+          await addRecruiter(recruiter);
           router.push('/recruiter-onboarding');
+        } else {
+          router.push('/welcome');
         }
       } catch (error) {
         Alert.alert('Error', 'Registration failed. Please try again.');
